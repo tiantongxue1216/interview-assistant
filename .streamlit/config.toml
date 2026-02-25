@@ -1,0 +1,14 @@
+
+[server]
+enableCORS = false
+enableXsrfProtection = false
+
+[theme]
+base = "light"
+primaryColor = "#4A90E2"
+
+[logger]
+level = "debug"
+
+[browser]
+gatherUsageStats = false

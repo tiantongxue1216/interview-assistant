@@ -1,0 +1,5 @@
+2026-02-21 16:17:57,835 - root - ERROR - 应用启动异常
+Traceback (most recent call last):
+  File "D:\lingmaWorkspace\interview_assistant\fixed_main.py", line 54, in main
+    from app import main as app_main
+ImportError: cannot import name 'main' from 'app' (D:\lingmaWorkspace\interview_assistant\app.py)
