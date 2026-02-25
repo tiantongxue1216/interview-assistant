@@ -61,7 +61,6 @@ interview_assistant/
 ├── .env.example          # 环境变量模板
 ├── modules/              # 功能模块
 │   ├── resume_parser.py        # 基础简历解析模块
-│   ├── enhanced_resume_parser.py # 增强版简历解析模块
 │   ├── question_generator.py   # 面试题生成模块
 │   ├── answer_handler.py       # 答案处理模块
 │   ├── answer_evaluator.py     # 答案评估模块

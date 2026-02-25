@@ -68,8 +68,24 @@ class QuestionGenerator:
     def _build_prompt(self, resume_data, position):
         """构建AI提示词"""
         # 提取简历关键信息
-        work_exp = "\n".join(resume_data.get('work_experience', []))
+        # 处理工作经历 - 从字典列表转换为字符串
+        work_exp_list = []
+        for exp in resume_data.get('work_experience', []):
+            if isinstance(exp, dict):
+                # 如果是字典格式，提取关键信息
+                company = exp.get('company', '')
+                position = exp.get('position', '')
+                period = exp.get('period', '')
+                work_exp_list.append(f"{company} {position} {period}".strip())
+            else:
+                # 如果是字符串格式，直接使用
+                work_exp_list.append(str(exp))
+        work_exp = "\n".join(work_exp_list)
+        
+        # 处理项目经历
         projects = "\n".join(resume_data.get('project_experience', []))
+        
+        # 处理技能
         skills = ", ".join(resume_data.get('skills', []))
         
         prompt = f"""

@@ -146,11 +146,10 @@ class ResumeParser:
         4. 工作职责要具体描述，包括使用的技术、承担的责任、取得的成果等
         5. 时间段要准确提取，格式如：2020.01-2023.12 或 2020年1月-2023年12月
         
-        
         简历内容：
         {content}
         
-        请严格按照以下JSON格式返回，不要包含其他内容：
+        请严格按照以上JSON格式返回，不要包含其他内容：
         {{
             "target_position": "字符串",
             "work_experience": [
@@ -213,6 +212,118 @@ class ResumeParser:
     
 
     
+    def _preprocess_content(self, content):
+        """
+        预处理简历内容，提高解析效率
+        """
+        if not content:
+            return ""
+        
+        # 移除多余的空白字符
+        content = re.sub(r'\s+', ' ', content)
+        
+        # 限制内容长度（防止过长影响解析速度）
+        max_length = 5000  # 限制在5000字符以内
+        if len(content) > max_length:
+            content = content[:max_length] + "...[内容已截断]"
+            print(f"⚠️  简历内容过长，已截断至{max_length}字符")
+        
+        return content.strip()
+    
+    def _smart_bracket_completion(self, json_text):
+        """
+        智能括号匹配和补全
+        """
+        if not json_text:
+            return json_text
+            
+        # 统计各种括号的数量
+        open_braces = json_text.count('{')
+        close_braces = json_text.count('}')
+        open_brackets = json_text.count('[')
+        close_brackets = json_text.count(']')
+        
+        # 检查并补全缺失的括号
+        result = json_text
+        
+        # 补全缺失的花括号
+        if open_braces > close_braces:
+            missing_braces = open_braces - close_braces
+            result += '}' * missing_braces
+            logging.debug(f"补全了 {missing_braces} 个缺失的花括号")
+        
+        # 补全缺失的方括号
+        if open_brackets > close_brackets:
+            missing_brackets = open_brackets - close_brackets
+            result += ']' * missing_brackets
+            logging.debug(f"补全了 {missing_brackets} 个缺失的方括号")
+        
+        # 修复末尾的逗号问题
+        result = re.sub(r',(\s*[}\]])', r'\1', result)
+        
+        # 确保以正确的结束符结尾
+        if result.strip() and not (result.strip().endswith('}') or result.strip().endswith(']')):
+            # 尝试推断应该添加什么结束符
+            if '{' in result and '[' not in result:
+                result += '}'
+                logging.debug("添加了缺失的花括号结束符")
+            elif '[' in result and '{' not in result:
+                result += ']'
+                logging.debug("添加了缺失的方括号结束符")
+            
+        return result
+    
+    def _format_json_with_llm(self, malformed_json):
+        """
+        使用大模型修复格式错误的JSON
+        """
+        if not self.qwen_client:
+            logging.warning("无通义千问客户端，无法使用大模型修复JSON")
+            return None
+        
+        try:
+            format_prompt = f"""
+            请修复以下JSON格式错误，只返回修复后的有效JSON，不要添加任何解释说明：
+            
+            {malformed_json}
+            
+            要求：
+            1. 修复语法错误（如缺少逗号、括号不匹配等）
+            2. 保持原有数据结构和内容不变
+            3. 只返回有效的JSON对象
+            4. 不要使用代码块标记
+            """
+            
+            response = self.qwen_client.chat.completions.create(
+                model="qwen3.5-plus",
+                messages=[
+                    {"role": "system", "content": "你是一个专业的JSON格式修复助手，擅长修复各种JSON语法错误。"},
+                    {"role": "user", "content": format_prompt}
+                ],
+                temperature=0.1,  # 使用较低温度确保准确性
+                max_tokens=1000
+            )
+            
+            formatted_result = response.choices[0].message.content.strip()
+            
+            # 清理格式化结果
+            if formatted_result.startswith("```json"):
+                formatted_result = formatted_result[7:].strip()
+            if formatted_result.startswith("```"):
+                formatted_result = formatted_result[3:].strip()
+            if formatted_result.endswith("```"):
+                formatted_result = formatted_result[:-3].strip()
+            
+            # 验证格式化后的JSON
+            json.loads(formatted_result)  # 测试解析
+            logging.info("大模型JSON格式化验证通过")
+            
+            return formatted_result
+            
+        except Exception as e:
+            logging.error(f"大模型JSON格式化失败: {e}")
+            return None
+    
     def _extract_with_regex(self, content):
         """
         使用正则表达式作为备选方案提取简历信息
@@ -249,7 +360,7 @@ class ResumeParser:
                     
             # 解析具体的工作经历条目
             # 匹配格式：时间段 公司 职位 或 公司 职位 时间段
-            work_exp_pattern = r'(?:(?P<period1>\d{4}[\.年]\d{1,2}[\.月]?[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)\s+)?(?P<company>[^\n]+?)[\s\n]+(?P<position>[^\n]+?)(?:\s+(?P<period2>\d{4}[\.年]\d{1,2}[\.月]?[-~至]?\d{4}[\.年]\d{1,2}[\.月]?))?'
+            work_exp_pattern = r'(?:(?P<period1>\d{4}[\.年]\d{1,2}[\.月]?(?:[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)?)\s+)?(?P<company>[^\n]+?)[\s\n]+(?P<position>[^\n]+?)(?:\s+(?P<period2>\d{4}[\.年]\d{1,2}[\.月]?(?:[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)?))?'
                     
             work_experiences = []
             lines = exp_content.split('\n')
@@ -263,10 +374,10 @@ class ResumeParser:
                         
                 # 尝试匹配工作经历模式
                 # 支持多种格式：2020.01-2023.12 公司 职位 或 2020年1月-2023年12月 公司 职位
-                match = re.match(r'(\d{4}[\.年]\d{1,2}[\.月]?[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)\s+(.+?)\s+(.+)', line)
+                match = re.match(r'(\d{4}[\.年]\d{1,2}[\.月]?(?:[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)?)\s+(.+?)\s+(.+)', line)
                 if not match:
                     # 尝试另一种格式：公司 职位 时间段
-                    match = re.match(r'(.+?)\s+(.+?)\s+(\d{4}[\.年]\d{1,2}[\.月]?[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)', line)
+                    match = re.match(r'(.+?)\s+(.+?)\s+(\d{4}[\.年]\d{1,2}[\.月]?(?:[-~至]?\d{4}[\.年]\d{1,2}[\.月]?)?)', line)
                 if match:
                     # 根据匹配组的位置确定字段
                     if re.match(r'\d{4}', match.group(1)):  # 第一组是时间

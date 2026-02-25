@@ -68,8 +68,7 @@ python test_qwen_integration.py
 ## 🔧 技术实现
 
 ### 新增模块：
-- `modules/qwen_resume_parser.py` - 独立的通义千问解析器
-- `modules/enhanced_resume_parser.py` - 支持双AI引擎的增强解析器
+- `modules/resume_parser.py` - 支持通义千问的简历解析器
 
 ### 核心特性：
 - 智能服务选择机制

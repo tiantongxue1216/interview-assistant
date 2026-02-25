@@ -228,8 +228,27 @@ class InterviewAssistantApp:
                 st.markdown(st_tags)
             
             st.markdown("**💼 工作经历:**")
-            for exp in resume_data.get('work_experience', [])[:2]:
-                st.warning(exp)
+            work_experience = resume_data.get('work_experience', [])
+            if work_experience:
+                for i, exp in enumerate(work_experience, 1):
+                    with st.expander(f"第{i}段工作经历"):
+                        st.markdown(f"**公司:** {exp.get('company', '未知')}")
+                        st.markdown(f"**职位:** {exp.get('position', '未知')}")
+                        st.markdown(f"**时间段:** {exp.get('period', '未知')}")
+                        
+                        responsibilities = exp.get('responsibilities', [])
+                        if responsibilities:
+                            st.markdown("**工作职责:**")
+                            for resp in responsibilities:
+                                st.markdown(f"• {resp}")
+                        
+                        achievements = exp.get('achievements', [])
+                        if achievements:
+                            st.markdown("**主要成就:**")
+                            for ach in achievements:
+                                st.markdown(f"• {ach}")
+            else:
+                st.info("暂无工作经历信息")
     
     def render_interview_practice(self):
         """渲染面试练习界面"""
@@ -365,12 +384,13 @@ class InterviewAssistantApp:
                     "word_count": len(answer_content)
                 }
             
-            # 评估答案
-            evaluation = self.evaluator.evaluate_answer(
-                st.session_state.current_question,
-                answer_content,
-                st.session_state.resume_data
-            )
+            # 评估答案 - 添加加载状态
+            with st.spinner("🤖 正在智能分析您的回答..."):
+                evaluation = self.evaluator.evaluate_answer(
+                    st.session_state.current_question,
+                    answer_content,
+                    st.session_state.resume_data
+                )
             
             # 保存记录
             self.history_manager.save_interview_record(
